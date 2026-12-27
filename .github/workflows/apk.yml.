@@ -1,0 +1,45 @@
+Apk · YML
+name: Crear APK
+on: workflow_dispatch
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Descargar el emulador J2ME-Loader
+        run: git clone --depth 1 --recursive https://github.com/nikita36078/J2ME-Loader.git emu
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Poner el icono de la taza
+        run: |
+          mkdir -p emu/app/src/main/res/mipmap-xxxhdpi
+          cp icono.png emu/app/src/main/res/mipmap-xxxhdpi/ic_taza.png
+          sed -i -E 's#android:(icon|roundIcon)="[^"]*"#android:\1="@mipmap/ic_taza"#g' emu/app/src/main/AndroidManifest.xml
+      - name: Nombre Java y mensaje Instalando
+        run: |
+          sed -i 's#android:label="@string/app_name"#android:label="Java"#g' emu/app/src/main/AndroidManifest.xml
+          cat > textos.py <<'PY'
+          import glob, re, sys
+          total = 0
+          for f in glob.glob('emu/app/src/main/res/values*/strings.xml'):
+              s = open(f, encoding='utf-8').read()
+              s = re.sub(r'(<string name="app_name"[^>]*>).*?(</string>)', r'\g<1>Java\2', s, flags=re.S)
+              s, n = re.subn(r'(<string name="[^"]*converting[^"]*"[^>]*>).*?(</string>)', r'\g<1>Instalando\2', s, flags=re.S)
+              total += n
+              open(f, 'w', encoding='utf-8').write(s)
+          if total == 0:
+              for f in glob.glob('emu/app/src/main/java/**/InstallerDialog.java', recursive=True):
+                  print(open(f, encoding='utf-8').read())
+              sys.exit('No se encontro el mensaje de instalacion: copia este registro en el chat')
+          print('Mensajes cambiados:', total)
+          PY
+          python3 textos.py
+      - name: Compilar
+        working-directory: emu
+        run: bash gradlew assembleEmulatorDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: emulador-apk
+          path: emu/app/build/outputs/apk/**/*.apk
